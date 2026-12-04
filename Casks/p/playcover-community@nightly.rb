@@ -1,6 +1,6 @@
 cask "playcover-community@nightly" do
-  version "1690"
-  sha256 "5e4ce8f3f3ec287576999b911b88d8b94f75d41daf548fae3707439308188e0c"
+  version "1691"
+  sha256 "3fc6a447b5862f0fcd569f5d4d6f6b0725c863398dbfa27a1e8f5a5a56b69f43"
 
   url "https://nightly.link/PlayCover/PlayCover/workflows/2.nightly_release/develop/PlayCover_nightly_#{version}.dmg.zip"
   name "PlayCover"
@@ -13,7 +13,10 @@ cask "playcover-community@nightly" do
   end
 
   auto_updates true
-  conflicts_with cask: ["playcover-community", "playcover-community@beta"]
+  conflicts_with cask: [
+    "playcover-community",
+    "playcover-community@beta",
+  ]
   depends_on arch: :arm64
   depends_on macos: :monterey
 
