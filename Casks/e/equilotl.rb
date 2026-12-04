@@ -1,9 +1,9 @@
 cask "equilotl" do
   arch arm: "arm64", intel: "x64"
 
-  version "2.4.1"
-  sha256 arm:   "daccf5a9b1767f2cb8d206774ff02885085aabba7986835edd2c69ed35d07cc4",
-         intel: "f639c655a76431640820136f1d73e47f7aa74ae54f5e0449c5ffc06d8fa0c212"
+  version "2.4.2"
+  sha256 arm:   "e666bb30fe72ee2d65c48a6793d279f18b3bbf38bfcfb0c1a3f50bc5931cb18e",
+         intel: "8a89ed41ca981fe7a10155f9c2dccb2cf0a3243959a4eb78d55a5e1699b7453a"
 
   url "https://github.com/Equicord/Equilotl/releases/download/v#{version}/Equilotl-#{arch}.dmg"
   name "Equilotl"
