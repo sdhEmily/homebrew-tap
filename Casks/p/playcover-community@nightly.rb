@@ -1,6 +1,6 @@
 cask "playcover-community@nightly" do
-  version "1696"
-  sha256 "2cbb894215d548493331eb6df0a48333770d0b4dbf934ab77a971fa438bf71e9"
+  version "1697"
+  sha256 "4ddc3473a083bb1d7544c2945abfd6a9f4b8fc277bb32c18a25bb87438fec1e1"
 
   url "https://nightly.link/PlayCover/PlayCover/workflows/2.nightly_release/develop/PlayCover_nightly_#{version}.dmg.zip"
   name "PlayCover"
