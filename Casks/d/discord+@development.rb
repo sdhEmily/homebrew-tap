@@ -1,64 +1,114 @@
 cask "discord+@development" do
-  version "1.0.1027"
-  sha256 "24acb3c20c947dbb9a73bd29007919d1d05ab5586ccedc8873f3afa283646061"
+  version "1.0.1065"
+  sha256 "4e96655e955aa704d13b4c576255988f7baf968d8f593e49b36d936ad519fc71"
 
-  url "https://development.dl2.discordapp.net/apps/osx/#{version}/DiscordDevelopment.zip"
+  url "https://development.dl2.discordapp.net/distro/app/development/osx/universal/#{version}/full.distro"
   name "Discord+ Development"
-  desc "Voice and text chat software with Equicord and OpenAsar preinstalled"
+  desc "Pre-patched voice and text chat software"
   homepage "https://discord.com/"
 
   livecheck do
-    url "https://discord.com/api/updates/development?platform=osx"
+    url "https://updates.discord.com/distributions/app/manifests/latest?channel=development&platform=osx&arch=x64"
     strategy :json do |json|
-      json["name"]
+      json.dig("full", "host_version")&.join(".")
     end
   end
 
   conflicts_with cask: "discord@development"
   depends_on formula: "equilotl-cli"
   depends_on macos: :ventura
+  container type: :naked
 
-  app "Discord Development.app"
-  generated_script "patch.sh", content: <<~SH
+  app "files/Discord Development.app"
+  generated_script "patch.sh", content: <<~'SH'
     #!/bin/sh
     set -e
-
-    discord="$1"
+    stage="$1"
     equilotl="$2"
+    brew="$3"
+    discord="$stage/files/Discord Development.app"
+    printf 'Decompressing Discord\n'
 
-    printf 'Disabling Host Updates\\n'
-    /usr/bin/python3 -c '
-    import json, os
-    path = os.path.expanduser("~/Library/Application Support/discorddevelopment/settings.json")
-    if os.path.exists(path):
-        with open(path) as f:
-            settings = json.load(f)
-    else:
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        settings = {}
+    "$brew" ruby -e '
+      require "fiddle/import"
 
-    settings["SKIP_HOST_UPDATE"] = True
+      module Compression
+        extend Fiddle::Importer
+        dlload "/usr/lib/libcompression.dylib"
+        extern "size_t compression_decode_buffer(void*, size_t, void*, size_t, void*, int)"
+      end
 
-    with open(path, "w") as f:
-        json.dump(settings, f, indent=2)
+      src = File.binread(ARGV[0])
+      capacity = 1024 * 1024 * 1024
+      dst = Fiddle::Pointer.malloc(capacity, Fiddle::RUBY_FREE)
+
+      size = Compression.compression_decode_buffer(
+        dst, capacity, src, src.bytesize, nil, 0xB02
+      )
+
+      abort "Brotli decompression failed" if size == 0
+      abort "Output buffer too small" if size == capacity
+
+      File.open(ARGV[1], "wb") do |file|
+        offset = 0
+        while offset < size
+          length = [8 * 1024 * 1024, size - offset].min
+          file.write(dst[offset, length])
+          offset += length
+        end
+      end
+
+      puts "Decompressed #{src.bytesize} to #{size} bytes"
+    ' "$stage/full.distro" "$stage/full.tar"
+
+    printf 'Extracting Discord\n'
+
+    /usr/bin/tar --options read_concatenated_archives \
+      -xf "$stage/full.tar" -C "$stage"
+
+    /bin/rm -f "$stage/full.tar" "$stage/full.distro"
+
+    if [ ! -f "$discord/Contents/Resources/app.asar" ]; then
+      printf 'ERROR: Full Discord application not found\n' >&2
+      exit 1
+    fi
+
+    printf 'Disabling Host Updates\n'
+
+    "$brew" ruby -e '
+      require "json"
+      require "fileutils"
+
+      path = File.expand_path(
+        "~/Library/Application Support/discorddevelopment/settings.json"
+      )
+
+      FileUtils.mkdir_p(File.dirname(path))
+
+      settings = File.exist?(path) ? JSON.parse(File.read(path)) : {}
+      settings["SKIP_HOST_UPDATE"] = true
+
+      File.write(path, JSON.pretty_generate(settings))
     '
 
-    printf 'Circumventing Quarantine\\n'
+    printf 'Circumventing Quarantine\n'
     /usr/bin/xattr -dr com.apple.quarantine "$discord"
     /usr/bin/open -gj -a "$discord"
     /usr/bin/osascript -e 'quit app "Discord Development"'
 
-    printf 'Installing OpenAsar\\n'
-    "$equilotl" -install-openasar -location "$discord"
+    # OpenAsar is broken
+    #printf 'Installing OpenAsar\n'
+    #"$equilotl" -install-openasar -location "$discord"
 
-    printf 'Installing Equicord\\n'
+    printf 'Installing Equicord\n'
     "$equilotl" -install -location "$discord"
   SH
   installer script: {
     executable: "patch.sh",
     args:       [
-      "#{staged_path}/Discord Development.app",
+      staged_path.to_s,
       (formula_opt_bin("equilotl-cli")/"equilotl").to_s,
+      "#{HOMEBREW_PREFIX}/bin/brew",
     ],
   }
 
