@@ -137,7 +137,21 @@ jobs:
             [[ -n "$version" ]] || continue
 
             echo "Bumping $type $name -> $version"
-            if brew "bump-${type}-pr" --write-only --no-browse --version="$version" "$TAP/$name"; then
+            bump_package() {
+              case "$type:$name" in
+                cask:discord+|cask:discord+@canary|cask:discord+@development|cask:discord+@ptb)
+                  # Discord's installer extracts the app after Homebrew's audit extraction.
+                  # Audit the updated cask separately, omitting the Rosetta artifact check.
+                  brew bump-cask-pr --write-only --no-browse --no-audit --version="$version" "$TAP/$name" &&
+                    brew audit --cask --online --fix --except=rosetta "$TAP/$name"
+                  ;;
+                *)
+                  brew "bump-${type}-pr" --write-only --no-browse --version="$version" "$TAP/$name"
+                  ;;
+              esac
+            }
+
+            if bump_package; then
               git add -A
               if ! git diff --cached --quiet; then
                 git commit -m "$name $version"
