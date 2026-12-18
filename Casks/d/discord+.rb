@@ -73,32 +73,71 @@ cask "discord+" do
       exit 1
     fi
 
-    printf 'Disabling Host Updates\n'
-
-    "$brew" ruby -e '
-      require "json"
-      require "fileutils"
-
-      path = File.expand_path(
-        "~/Library/Application Support/discord/settings.json"
-      )
-
-      FileUtils.mkdir_p(File.dirname(path))
-
-      settings = File.exist?(path) ? JSON.parse(File.read(path)) : {}
-      settings["SKIP_HOST_UPDATE"] = true
-
-      File.write(path, JSON.pretty_generate(settings))
-    '
-
+    # Launch the untouched app once before modifying app.asar.
     printf 'Circumventing Quarantine\n'
     /usr/bin/xattr -dr com.apple.quarantine "$discord"
     /usr/bin/open -gj -a "$discord"
     /usr/bin/osascript -e 'quit app "Discord"'
 
-    # OpenAsar is broken
-    #printf 'Installing OpenAsar\n'
-    #"$equilotl" -install-openasar -location "$discord"
+    resources="$discord/Contents/Resources"
+    "$brew" ruby - "$resources" <<'RUBY'
+      require "json"
+      require "digest"
+      require "tmpdir"
+      require "fiddle/import"
+      module Compression
+        extend Fiddle::Importer
+        dlload "/usr/lib/libcompression.dylib"
+        extern "size_t compression_decode_buffer(void*, size_t, void*, size_t, void*, int)"
+      end
+
+      root = ARGV.fetch(0)
+      path = File.join(root, "build_info.json")
+      info = JSON.parse(File.read(path))
+      version = info.fetch("version")
+      arch = RUBY_PLATFORM.start_with?("arm64") ? "arm64" : "x64"
+      def fetch(url, dest)
+        system("/usr/bin/curl", "-fsSL", "--proto", "=https", "--retry", "3",
+               "--max-time", "180", "-o", dest, url, exception: true)
+      end
+
+      Dir.mktmpdir("discord-modules") do |tmp|
+        file = File.join(tmp, "manifest.json")
+        fetch("https://updates.discord.com/distributions/app/manifests/latest?channel=stable&platform=osx&arch=#{arch}", file)
+        manifest = JSON.parse(File.read(file))
+        check = lambda do |pkg|
+          abort "Discord manifest version mismatch. Update the cask." unless pkg.fetch("host_version").join(".") == version
+        end
+        check.call(manifest.fetch("full"))
+        modules = manifest.fetch("modules")
+        %w[discord_desktop_core discord_utils discord_voice].each { |name| modules.fetch(name) }
+        base = File.join(root, "standalone_modules")
+        Dir.mkdir(base)
+        capacity = 512 * 1024 * 1024
+        buffer = Fiddle::Pointer.malloc(capacity, Fiddle::RUBY_FREE)
+        modules.each do |name, entry|
+          pkg = entry.fetch("full")
+          check.call(pkg)
+          url = pkg.fetch("url")
+          abort "Invalid module" unless name.match?(/\Adiscord_[a-z0-9_]+\z/) &&
+            url == "https://stable.dl2.discordapp.net/distro/app/stable/osx/universal/#{version}/#{name}/#{Integer(pkg.fetch("module_version"))}/full.distro"
+          puts "Installing #{name}"
+          fetch(url, file)
+          abort "Checksum mismatch for #{name}" unless Digest::SHA256.file(file).hexdigest == pkg.fetch("package_sha256")
+          src = File.binread(file)
+          size = Compression.compression_decode_buffer(buffer, capacity, src, src.bytesize, nil, 0xB02)
+          abort "Invalid or oversized #{name}" unless size.between?(1, capacity - 1)
+          dest = File.join(base, name)
+          Dir.mkdir(dest)
+          File.binwrite(file, buffer[0, size])
+          system("/usr/bin/tar", "--options", "read_concatenated_archives", "-xf", file,
+                 "-C", dest, "--strip-components", "1", "files", exception: true)
+          abort "Missing entry point for #{name}" unless File.file?(File.join(dest, "index.js"))
+        end
+      end
+      info.merge!("disableUpdater" => true, "standaloneModules" => true)
+      File.write(path, JSON.pretty_generate(info))
+    RUBY
 
     printf 'Installing Equicord\n'
     "$equilotl" -install -location "$discord"
