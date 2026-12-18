@@ -1,6 +1,6 @@
 cask "discord+" do
-  version "0.0.428"
-  sha256 "8d4d3091ba8e493935415f7bc43eebfaf5bab9315afd2416064c6323abbc13f0"
+  version "0.0.429"
+  sha256 "3e01cc533f93ddc13227575875ed2cc1dbc8cf215f50912a33ee772001bc1a64"
 
   url "https://stable.dl2.discordapp.net/distro/app/stable/osx/universal/#{version}/full.distro"
   name "Discord+"
