@@ -1,6 +1,6 @@
 cask "palera1n@beta" do
-  version "3.0.0-beta.4"
-  sha256 "f61de50eea582c2647c55602c70251e8b20b867436a1a299a53a946f52bda296"
+  version "3.0.0-beta.5"
+  sha256 "76846f858b982fb1fac9f9a896e24059d963f6e19ee0a34fe1614632c143dbf5"
 
   url "https://github.com/palera1n/palera1n/releases/download/v#{version}/palera1n-macos-universal.dmg"
   name "palera1n"
